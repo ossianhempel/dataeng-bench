@@ -1,0 +1,60 @@
+---
+import Base from "../layouts/Base.astro";
+import { getTasks, REPO_URL } from "../lib/data";
+const tasks = getTasks();
+const year = new Date().getUTCFullYear();
+---
+<Base title="About" description="What dataeng-bench measures, how it scores models, and how to add a run.">
+  <article class="prose">
+    <h1>About dataeng-bench</h1>
+    <p class="lede">
+      Coding benchmarks tell you whether a model can fix a Python bug. They say little about whether it can model a
+      subscription business, write an SCD Type 2 load that survives a reverted change, or spot a fan trap in a revenue report.
+      dataeng-bench measures that work.
+    </p>
+
+    <h2>What it measures</h2>
+    <p>
+      There are {tasks.length} tasks so far, all on data modeling: transactional schema design and analytical modeling for reporting.
+      Task ideas come from common data and analytics engineering interview questions and the modeling literature, and each
+      task lists its sources. Prompts, fixtures and reference answers are written for this benchmark. SQL, dbt and pipeline
+      tasks come next.
+    </p>
+
+    <h2>How answers are graded</h2>
+    <ul>
+      <li><strong>SQL.</strong> The answer is a DuckDB script. It runs against a hidden fixture, then checks query the tables it built.</li>
+      <li><strong>Structured.</strong> The answer is a JSON object, compared field by field with an answer key.</li>
+      <li><strong>Rubric.</strong> Open design questions are scored by an LLM judge against a rubric, with a reference answer as guidance.</li>
+    </ul>
+    <p>Everything runs locally on DuckDB, so no task depends on a cloud warehouse or a paid account.</p>
+
+    <h2 id="scoring">How scoring works</h2>
+    <ul>
+      <li><strong>Task score</strong>: the mean score over a model's attempts at a task, 0 to 100.</li>
+      <li><strong>Score</strong>: the mean task score over every task in scope. Every task counts the same, whatever its difficulty.</li>
+      <li><strong>Missing is zero</strong>: a task a model crashed on, timed out on or skipped scores 0, so failures never raise an average.</li>
+      <li><strong>Pass rate</strong>: the share of attempts that passed every check.</li>
+      <li><strong>Cost</strong>: USD for one attempt at every task in scope, from the provider's token prices at the time of the run.</li>
+    </ul>
+    <p>
+      The leaderboard shows each model variant's newest run on the newest benchmark version. A variant is a model plus its
+      settings, such as reasoning effort, so the same model can appear more than once.
+    </p>
+
+    <h2>Add a run</h2>
+    <p>
+      The harness writes each run to <code>runs/&lt;id&gt;.json</code>, and this site is rebuilt from that folder.
+      The format is in <a href={`${REPO_URL}/blob/main/docs/results-format.md`}>docs/results-format.md</a>.
+      Open a pull request with your run file and the exact command you ran.
+    </p>
+
+    <h2 id="cite">Cite</h2>
+    <pre><code>{`@misc{dataengbench${year},
+  title  = {dataeng-bench: an open benchmark for LLMs on data and analytics engineering},
+  author = {Hempel, Ossian},
+  year   = {${year}},
+  url    = {${REPO_URL}}
+}`}</code></pre>
+  </article>
+</Base>

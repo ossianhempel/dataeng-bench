@@ -31,6 +31,7 @@ Check files with `dataeng-bench validate-runs`. CI runs it too.
       "label": "Model X · high reasoning",
       "model": "model-x-2026-11",
       "provider": "Lab",
+      "open_weights": false,
       "settings": { "reasoning_effort": "high", "temperature": 0 }
     }
   ],
@@ -67,6 +68,7 @@ Check files with `dataeng-bench validate-runs`. CI runs it too.
 | `benchmark.version`, `benchmark.commit` | no | Which version of the tasks was run. |
 | `settings` | no | Run-wide settings, free form. |
 | `variants[]` | yes | `id` (slug), `label` (display name), `model` (exact API model id), `provider`, and free-form `settings`. |
+| `variants[].open_weights` | no | `true` when the model's weights are public. Powers the leaderboard's open-weights filter. Defaults to `false`. |
 | `results[]` | yes | One row per variant, task and attempt. |
 | `results[].score` | yes | 0 to 1, the `score` from `GradeResult.to_dict()`. |
 | `results[].passed` | yes | The `passed` from `GradeResult.to_dict()`. |

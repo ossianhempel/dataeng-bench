@@ -1,0 +1,112 @@
+---
+// One page per leaderboard entry (a model variant): headline numbers, where its
+// points come from, every task, and its history across runs.
+import Base from "../../layouts/Base.astro";
+import { getLeaderboard, getRuns, runEntries, getTasks, type LbEntry, REPO_URL } from "../../lib/data";
+import { scoreEntries, mean, fmt1, fmtCost, fmtDay, cap, answerLabel, color } from "../../lib/score";
+
+export function getStaticPaths() {
+  return getLeaderboard().entries.map((entry) => ({ params: { key: entry.key }, props: { entry } }));
+}
+const { entry } = Astro.props as { entry: LbEntry };
+const base = import.meta.env.BASE_URL;
+const lb = getLeaderboard();
+const tasks = lb.tasks;
+const all = scoreEntries(lb.entries, tasks);
+const me = all.find((s) => s.entry.key === entry.key)!;
+const field = all.length;
+const tokens = tasks.map((t) => entry.tasks[t.id]?.tokens).filter((x): x is number => x != null);
+
+const groups: { label: string; ids: string[] }[] = [];
+const add = (label: string, ids: string[]) => ids.length && groups.push({ label, ids });
+for (const s of [...new Set(tasks.map((t) => t.subcategory))].sort()) add(cap(s), tasks.filter((t) => t.subcategory === s).map((t) => t.id));
+for (const d of ["easy", "medium", "hard"]) add(cap(d), tasks.filter((t) => t.difficulty === d).map((t) => t.id));
+for (const a of ["sql", "structured", "rubric"]) add(answerLabel(a), tasks.filter((t) => t.answer_type === a).map((t) => t.id));
+const g = (e: LbEntry, ids: string[]) => mean(ids.map((id) => e.tasks[id]?.score ?? 0)) * 100;
+const fieldAvg = (ids: string[]) => mean(lb.entries.map((e) => g(e, ids)));
+
+const byTask = tasks
+  .map((t) => ({ t, r: entry.tasks[t.id], avg: mean(lb.entries.map((e) => e.tasks[t.id]?.score ?? 0)) * 100 }))
+  .sort((a, b) => (b.r?.score ?? 0) - (a.r?.score ?? 0) || a.t.title.localeCompare(b.t.title));
+
+const history = getRuns().filter((r) => r.variants.some((v) => v.id === entry.key)).map((r) => {
+  const ts = getTasks().filter((t) => r.benchmark.task_ids.includes(t.id));
+  const s = scoreEntries(runEntries(r), ts);
+  return { run: r, row: s.find((x) => x.entry.key === entry.key)!, of: s.length };
+});
+const settings = Object.entries(entry.settings);
+---
+<Base title={entry.label} description={`${entry.label} on dataeng-bench: score ${fmt1(me.score)} / 100 across ${tasks.length} data engineering tasks.`}>
+  <p class="crumb"><a href={base}>Leaderboard</a> / {entry.key}</p>
+  <h1><i class="swatch big" style={`background:${color(entry.slot)}`}></i>{entry.label}</h1>
+  <div class="meta-line">
+    <code>{entry.model}</code> · {entry.provider}
+    {entry.openWeights && <span class="tag">open weights</span>}
+    {entry.sample && <span class="tag sample">sample data</span>}
+    {settings.length > 0 && <> · {settings.map(([k, v]) => `${k}: ${v}`).join(", ")}</>}
+  </div>
+
+  <dl class="stats">
+    <div><dt>Score</dt><dd>{fmt1(me.score)}</dd><span>rank {me.rank} of {field}</span></div>
+    <div><dt>Pass rate</dt><dd>{Math.round(me.passRate)}%</dd><span>of attempts pass every check</span></div>
+    <div><dt>Cost</dt><dd>{fmtCost(me.cost)}</dd><span>one attempt at every task</span></div>
+    <div><dt>Output tokens</dt><dd>{tokens.length ? Math.round(mean(tokens)).toLocaleString("en-US") : "–"}</dd><span>mean per task</span></div>
+  </dl>
+
+  <h2>Where the points come from</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Task group</th><th class="r">Tasks</th><th class="r">{entry.label}</th><th class="r">Field average</th><th class="w40"></th></tr></thead>
+      <tbody>
+        {groups.map((gr) => {
+          const v = g(entry, gr.ids), avg = fieldAvg(gr.ids);
+          return (
+            <tr>
+              <td>{gr.label}</td><td class="r num">{gr.ids.length}</td>
+              <td class="r num strong">{fmt1(v)}</td><td class="r num muted">{fmt1(avg)}</td>
+              <td><span class="cmp-track"><span class="mini-bar" style={`width:${v}%;background:${color(entry.slot)}`}></span><i class="avg-mark" style={`left:${avg}%`} title="Field average"></i></span></td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted small">The tick on each bar marks the average of all {field} models on the leaderboard.</p>
+
+  <h2>Every task</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Task</th><th>Type</th><th class="r">Score</th><th class="r">Passed</th><th class="r">Field avg</th><th class="r">Cost</th></tr></thead>
+      <tbody>
+        {byTask.map(({ t, r, avg }) => (
+          <tr>
+            <td><a href={`${base}tasks/${t.slug}/`}>{t.title}</a></td>
+            <td class="muted nowrap">{t.subcategory} · {t.difficulty} · {answerLabel(t.answer_type)}</td>
+            <td class="r num score"><span class="score-n">{Math.round((r?.score ?? 0) * 100)}</span><span class="mini-track"><span class="mini-bar" style={`width:${(r?.score ?? 0) * 100}%`}></span></span></td>
+            <td class="r num">{r && r.attempts ? `${Math.round(r.pass * r.attempts)} / ${r.attempts}` : "not run"}</td>
+            <td class="r num muted">{Math.round(avg)}</td>
+            <td class="r num">{fmtCost(r?.cost)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Runs</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Run</th><th>Date</th><th class="r">Score</th><th class="r">Rank</th></tr></thead>
+      <tbody>
+        {history.map(({ run, row, of }) => (
+          <tr>
+            <td><a href={`${base}runs/${run.id}/`}>{run.title}</a>{!run.published && <span class="tag draft">draft</span>}{run.id === entry.runId && <span class="tag">on leaderboard</span>}</td>
+            <td class="num">{fmtDay(run.created_at)}</td>
+            <td class="r num">{fmt1(row.score)}</td>
+            <td class="r num">{row.rank} of {of}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted small"><a href={`${REPO_URL}/blob/main/runs/${entry.runId}.json`}>Raw results for the leaderboard run (JSON)</a></p>
+</Base>

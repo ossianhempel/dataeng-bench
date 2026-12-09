@@ -1,44 +1,62 @@
 ---
 import Base from "../../layouts/Base.astro";
-import ScoreChart from "../../components/ScoreChart.astro";
-import Breakdown from "../../components/Breakdown.astro";
-import Heatmap from "../../components/Heatmap.astro";
-import { getRuns, type Run, REPO_URL, fmtDate } from "../../lib/data";
+import { BarChart, CostScatter, Breakdown, Matrix } from "../../components/lb/Charts";
+import { getRuns, runEntries, getTasks, type Run, REPO_URL } from "../../lib/data";
+import { scoreEntries, fmtDay } from "../../lib/score";
 
 export function getStaticPaths() {
   return getRuns().map((run) => ({ params: { id: run.id }, props: { run } }));
 }
 const { run } = Astro.props as { run: Run };
+const base = import.meta.env.BASE_URL;
+const tasks = getTasks().filter((t) => run.benchmark.task_ids.includes(t.id));
+const rows = scoreEntries(runEntries(run), tasks);
+const attempts = Number(run.settings?.attempts_per_task ?? 1);
 const fmtSettings = (s?: Record<string, unknown>) =>
   s && Object.keys(s).length ? Object.entries(s).map(([k, v]) => `${k}: ${v}`).join(", ") : "defaults";
 ---
 <Base title={run.title} description={run.description}>
-  <p style="margin-top:24px"><a href={`${import.meta.env.BASE_URL}runs/`}>← All runs</a></p>
+  <p class="crumb"><a href={`${base}runs/`}>Runs</a> / {run.id}</p>
   <h1>{run.title}</h1>
-  {run.description && <p class="lede">{run.description}</p>}
+  <div class="meta-line">
+    {fmtDay(run.created_at)} · {run.variants.length} variants · {tasks.length} tasks{attempts > 1 ? ` · ${attempts} attempts each` : ""}
+    {run.sample && <span class="tag sample">sample data</span>}
+    {!run.published && <span class="tag draft">draft</span>}
+  </div>
+  {run.description && <p class="lede">{run.description.replace(/^SAMPLE DATA\.\s*/, "")}</p>}
 
-  <ScoreChart run={run} kicker={run.published ? "Published run" : "Draft run"} />
+  <figure class="figure">
+    <figcaption class="fig-head">
+      <div class="fig-kicker">dataeng-bench{run.benchmark.version ? ` v${run.benchmark.version}` : ""} · {fmtDay(run.created_at)}</div>
+      <h3 class="fig-title">{run.title}</h3>
+      <p class="fig-sub">Mean score across {tasks.length} tasks, 0 to 100. Higher is better.</p>
+    </figcaption>
+    <BarChart rows={rows} />
+  </figure>
 
-  <h2>Variants in this run</h2>
+  <h2>Score vs cost</h2>
+  <figure class="figure"><CostScatter rows={rows} /></figure>
+
+  <h2>By task type</h2>
+  <Breakdown rows={rows} tasks={tasks} />
+
+  <h2>Every task</h2>
+  <Matrix rows={rows} tasks={tasks} base={base} />
+
+  <h2>Variants</h2>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Variant</th><th>Model</th><th>Provider</th><th>Settings</th></tr></thead>
       <tbody>
         {run.variants.map((v) => (
-          <tr><td>{v.label}</td><td><code>{v.model}</code></td><td>{v.provider}</td><td class="muted">{fmtSettings(v.settings)}</td></tr>
+          <tr><td><a href={`${base}models/${v.id}/`}>{v.label}</a></td><td><code>{v.model}</code></td><td>{v.provider}</td><td class="muted">{fmtSettings(v.settings)}</td></tr>
         ))}
       </tbody>
     </table>
   </div>
-  <p class="muted" style="font-size:13px">
+  <p class="muted small">
     Run settings: {fmtSettings(run.settings)}.
     {run.benchmark.commit && <> Tasks at commit <a href={`${REPO_URL}/tree/${run.benchmark.commit}/tasks`}><code>{run.benchmark.commit}</code></a>.</>}
-    {" "}Created {fmtDate(run.created_at)}. <a href={`${REPO_URL}/blob/main/runs/${run.id}.json`}>Raw results (JSON)</a>.
+    {" "}<a href={`${REPO_URL}/blob/main/runs/${run.id}.json`}>Raw results (JSON)</a>.
   </p>
-
-  <h2>Breakdown</h2>
-  <Breakdown run={run} />
-
-  <h2>Every task, every variant</h2>
-  <Heatmap run={run} />
 </Base>

@@ -1,56 +1,81 @@
 ---
 import Base from "../layouts/Base.astro";
-import ScoreChart from "../components/ScoreChart.astro";
-import Breakdown from "../components/Breakdown.astro";
-import Heatmap from "../components/Heatmap.astro";
-import { getRuns, getTasks, latestPublishedRun, fmtDate, summarize } from "../lib/data";
+import Leaderboard from "../components/lb/Leaderboard.tsx";
+import { getRuns, getTasks, getLeaderboard, REPO_URL } from "../lib/data";
+import { fmtDay, cap } from "../lib/score";
 const base = import.meta.env.BASE_URL;
-const run = latestPublishedRun();
 const tasks = getTasks();
-const categories = new Set(tasks.map((t) => t.category)).size;
-const others = getRuns().filter((r) => r.id !== run?.id).slice(0, 4);
+const lb = getLeaderboard();
+const runs = getRuns();
+const siteLabel = (Astro.site ? new URL(base, Astro.site).href : REPO_URL).replace(/^https?:\/\//, "").replace(/\/$/, "");
+const blurbs: Record<string, string> = {
+  analytical: "Modeling for reporting: grain, star schemas, slowly changing dimensions, snapshot facts, bridges and Data Vault.",
+  transactional: "Schema design for applications: normalization, keys, constraints and relationships.",
+};
+const groups = [...new Set(tasks.map((t) => `${t.category}/${t.subcategory}`))].sort().map((k) => {
+  const [category, subcategory] = k.split("/");
+  const ts = tasks.filter((t) => t.category === category && t.subcategory === subcategory);
+  return {
+    category, subcategory, n: ts.length,
+    sql: ts.filter((t) => t.answer_type === "sql").length,
+    hard: ts.filter((t) => t.difficulty === "hard").length,
+  };
+});
 ---
-<Base title="dataeng-bench">
-  <h1>How well do LLMs do data engineering?</h1>
-  <p class="lede">
-    An open benchmark of real data and analytics engineering work: modeling, SQL, dbt and pipelines.
-    {tasks.length} tasks in {categories} {categories === 1 ? "category" : "categories"} so far, each graded automatically against DuckDB or by a rubric.
-  </p>
+<Base title="dataeng-bench" wide>
+  <section class="hero">
+    <h1>How well do LLMs do data engineering?</h1>
+    <p class="lede">
+      An open benchmark of real data and analytics engineering work. Every task gives a model a realistic brief
+      and grades the answer automatically: SQL runs against DuckDB fixtures, structured answers are checked against a key,
+      and open design questions are scored by a rubric.
+    </p>
+    <dl class="stats">
+      <div><dt>Tasks</dt><dd>{tasks.length}</dd></div>
+      <div><dt>Models</dt><dd>{new Set(lb.entries.map((e) => e.model)).size}</dd></div>
+      <div><dt>Runs</dt><dd>{runs.filter((r) => r.published).length}</dd></div>
+      <div><dt>Updated</dt><dd>{runs[0] ? fmtDay(runs[0].created_at) : "–"}</dd></div>
+    </dl>
+  </section>
 
-  {run ? (
-    <>
-      <ScoreChart run={run} href={`${base}runs/${run.id}/`} />
-      <h2>Where the points come from</h2>
-      <Breakdown run={run} />
-      <h2>Every task, every variant</h2>
-      <Heatmap run={run} />
-    </>
+  <h2 class="section">Leaderboard</h2>
+  {lb.entries.length ? (
+    <Leaderboard client:load data={lb} base={base} siteLabel={siteLabel} />
   ) : (
-    <div class="card"><p>No published runs yet. Add a run file to <code>runs/</code> to see results here.</p></div>
+    <div class="callout">No published runs yet. Add a run file to <code>runs/</code> to see results here.</div>
   )}
 
-  {others.length > 0 && (
-    <>
-      <h2>Other runs</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Run</th><th>Date</th><th class="r">Variants</th><th>Best</th></tr></thead>
-          <tbody>
-            {others.map((r) => {
-              const top = summarize(r)[0];
-              return (
-                <tr>
-                  <td><a href={`${base}runs/${r.id}/`}>{r.title}</a> {!r.published && <span class="badge draft">Draft</span>}</td>
-                  <td class="num">{fmtDate(r.created_at)}</td>
-                  <td class="r">{r.variants.length}</td>
-                  <td>{top?.variant.label} <span class="muted num">{top?.overall.toFixed(1)}</span></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+  <div class="two-col home-lower">
+    <section>
+      <h2 class="section">What is in the benchmark</h2>
+      <div class="cards">
+        {groups.map((g) => (
+          <a class="card-link" href={`${base}tasks/#subcategory=${g.subcategory}`}>
+            <div class="card-kicker">{cap(g.category.replace("_", " "))}</div>
+            <div class="card-title">{cap(g.subcategory)} <span class="muted">· {g.n} tasks</span></div>
+            <p>{blurbs[g.subcategory] ?? ""}</p>
+            <div class="card-meta">{g.sql} graded by running SQL · {g.hard} hard</div>
+          </a>
+        ))}
+        <div class="card-link soon">
+          <div class="card-kicker">Coming next</div>
+          <div class="card-title">SQL, dbt and pipelines</div>
+          <p>Query writing and debugging, dbt projects on DuckDB, and ingestion and orchestration tasks.</p>
+        </div>
       </div>
-      <p><a href={`${base}runs/`}>All runs →</a></p>
-    </>
-  )}
+    </section>
+    <section>
+      <h2 class="section">Updates</h2>
+      <ol class="news">
+        {runs.slice(0, 6).map((r) => (
+          <li>
+            <time>{fmtDay(r.created_at)}</time>
+            <a href={`${base}runs/${r.id}/`}>{r.title}</a>
+            {!r.published && <span class="tag draft">draft</span>}
+            {r.description && <p>{r.description.replace(/^SAMPLE DATA\.\s*/, "")}</p>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  </div>
 </Base>

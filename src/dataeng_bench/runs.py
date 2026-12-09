@@ -62,6 +62,7 @@ def validate_run(run: dict, known_task_ids: Iterable[str] | None = None) -> list
         for key in ("label", "model", "provider"):
             req(isinstance(v.get(key), str) and v[key] != "", f"variants[{i}].{key} is required")
         req(isinstance(v.get("settings", {}), dict), f"variants[{i}].settings must be an object")
+        req(isinstance(v.get("open_weights", False), bool), f"variants[{i}].open_weights must be true or false")
 
     results = run.get("results")
     req(isinstance(results, list), "results must be a list")

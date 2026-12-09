@@ -41,6 +41,7 @@
    "label": "Aurora XL \u00b7 high reasoning",
    "model": "aurora-xl",
    "provider": "Sample Lab A",
+   "open_weights": false,
    "settings": {
     "reasoning_effort": "high"
    }
@@ -50,6 +51,7 @@
    "label": "Aurora XL \u00b7 no reasoning",
    "model": "aurora-xl",
    "provider": "Sample Lab A",
+   "open_weights": false,
    "settings": {
     "reasoning_effort": "none"
    }
@@ -59,6 +61,7 @@
    "label": "Aurora Mini",
    "model": "aurora-mini",
    "provider": "Sample Lab A",
+   "open_weights": false,
    "settings": {
     "reasoning_effort": "medium"
    }
@@ -68,6 +71,7 @@
    "label": "Basalt Pro",
    "model": "basalt-pro",
    "provider": "Sample Lab B",
+   "open_weights": false,
    "settings": {
     "reasoning_effort": "medium"
    }
@@ -77,6 +81,7 @@
    "label": "Basalt Pro \u00b7 schema hints prompt",
    "model": "basalt-pro",
    "provider": "Sample Lab B",
+   "open_weights": false,
    "settings": {
     "reasoning_effort": "medium",
     "system_prompt": "schema-hints-v1"
@@ -84,18 +89,20 @@
   },
   {
    "id": "cirrus-70b",
-   "label": "Cirrus 70B (open weights)",
+   "label": "Cirrus 70B",
    "model": "cirrus-70b",
    "provider": "Sample Lab C",
+   "open_weights": true,
    "settings": {
     "temperature": 0.2
    }
   },
   {
    "id": "cirrus-8b",
-   "label": "Cirrus 8B (open weights)",
+   "label": "Cirrus 8B",
    "model": "cirrus-8b",
    "provider": "Sample Lab C",
+   "open_weights": true,
    "settings": {
     "temperature": 0.2
    }

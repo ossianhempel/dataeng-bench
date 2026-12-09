@@ -17,7 +17,7 @@ export interface Task {
   difficulty: "easy" | "medium" | "hard"; answer_type: "sql" | "structured" | "rubric";
   tags: string[]; sources: Source[]; prompt: string; relPath: string;
 }
-export interface Variant { id: string; label: string; model: string; provider: string; settings?: Record<string, unknown> }
+export interface Variant { id: string; label: string; model: string; provider: string; open_weights?: boolean; settings?: Record<string, unknown> }
 export interface Result {
   variant: string; task_id: string; attempt?: number; score: number; passed: boolean;
   error?: string | null; input_tokens?: number; output_tokens?: number; cost_usd?: number; duration_s?: number;
@@ -68,69 +68,98 @@ export function getRuns(): Run[] {
   return _runs;
 }
 
-export const latestPublishedRun = () => getRuns().find((r) => r.published);
-export const taskById = (id: string) => getTasks().find((t) => t.id === id);
-export const shortTaskName = (id: string) => id.split(".").at(-1)!.replaceAll("_", " ");
-
-// ---- Scoring (see docs/results-format.md) ----
-
-export interface VariantSummary {
-  variant: Variant;
-  overall: number;              // 0..100
-  passRate: number;             // 0..100
-  taskScores: Map<string, number>; // task id -> 0..1 (mean over attempts; missing = 0)
-  attempts: number;
-  cost?: number; outputTokens?: number;
-  bySubcategory: Record<string, number>;
-  byDifficulty: Record<string, number>;
-  byAnswerType: Record<string, number>;
-}
-
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
-function groupMean(taskIds: string[], scores: Map<string, number>, key: (t: Task) => string) {
-  const groups: Record<string, number[]> = {};
-  for (const id of taskIds) {
-    const t = taskById(id);
-    const k = t ? key(t) : "unknown";
-    (groups[k] ??= []).push(scores.get(id) ?? 0);
+// ---- Leaderboard (cross-run) ----
+// One entry per variant id: its newest run on the newest benchmark version.
+// This is the only place that knows the run file layout, so a new results
+// source (for example Harbor job output) only needs a new adapter here.
+
+export interface LbTask {
+  id: string; slug: string; title: string; subcategory: string;
+  difficulty: string; answer_type: string;
+}
+export interface LbTaskResult { score: number; pass: number; cost?: number; tokens?: number; attempts: number }
+export interface LbEntry {
+  key: string; label: string; model: string; provider: string; openWeights: boolean;
+  settings: Record<string, unknown>; runId: string; runTitle: string; date: string;
+  sample: boolean; draft: boolean; slot: number;
+  tasks: Record<string, LbTaskResult>;
+}
+export interface Leaderboard { version?: string; tasks: LbTask[]; entries: LbEntry[]; sample: boolean }
+
+export function taskResults(run: Run, variantId: string): Record<string, LbTaskResult> {
+  const out: Record<string, LbTaskResult> = {};
+  for (const id of run.benchmark.task_ids) {
+    const rows = run.results.filter((r) => r.variant === variantId && r.task_id === id);
+    const costs = rows.map((r) => r.cost_usd).filter((c): c is number => c != null);
+    const toks = rows.map((r) => r.output_tokens).filter((c): c is number => c != null);
+    out[id] = {
+      score: mean(rows.map((r) => r.score)),
+      pass: mean(rows.map((r) => (r.passed ? 1 : 0))),
+      cost: costs.length ? mean(costs) : undefined,
+      tokens: toks.length ? mean(toks) : undefined,
+      attempts: rows.length,
+    };
   }
-  return Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, mean(v) * 100]));
+  return out;
 }
 
-export function summarize(run: Run): VariantSummary[] {
-  const ids = run.benchmark.task_ids;
-  return run.variants
-    .map((variant) => {
-      const rows = run.results.filter((r) => r.variant === variant.id);
-      const taskScores = new Map<string, number>();
-      for (const id of ids) taskScores.set(id, mean(rows.filter((r) => r.task_id === id).map((r) => r.score)));
-      const costs = rows.map((r) => r.cost_usd).filter((c): c is number => c != null);
-      const toks = rows.map((r) => r.output_tokens).filter((c): c is number => c != null);
-      return {
-        variant,
-        overall: mean(ids.map((id) => taskScores.get(id) ?? 0)) * 100,
-        passRate: rows.length ? (rows.filter((r) => r.passed).length / rows.length) * 100 : 0,
-        taskScores,
-        attempts: rows.length,
-        cost: costs.length ? costs.reduce((a, b) => a + b, 0) : undefined,
-        outputTokens: toks.length ? toks.reduce((a, b) => a + b, 0) : undefined,
-        bySubcategory: groupMean(ids, taskScores, (t) => t.subcategory),
-        byDifficulty: groupMean(ids, taskScores, (t) => t.difficulty),
-        byAnswerType: groupMean(ids, taskScores, (t) => t.answer_type),
-      };
-    })
-    .sort((a, b) => b.overall - a.overall);
+export function entryFor(run: Run, v: Variant, slot: number): LbEntry {
+  return {
+    key: v.id, label: v.label, model: v.model, provider: v.provider, openWeights: Boolean(v.open_weights),
+    settings: v.settings ?? {}, runId: run.id, runTitle: run.title, date: run.created_at,
+    sample: Boolean(run.sample), draft: !run.published, slot, tasks: taskResults(run, v.id),
+  };
 }
 
-// Color follows the model (variants of one model share a hue), assigned in the
-// order models first appear in the run, never by rank.
-export function modelSlots(run: Run): Map<string, number> {
-  const slots = new Map<string, number>();
-  for (const v of run.variants) if (!slots.has(v.model)) slots.set(v.model, slots.size + 1);
-  return slots;
+/** Entries for a single run, coloured consistently with the leaderboard. */
+export function runEntries(run: Run): LbEntry[] {
+  const slots = modelSlotsAll();
+  return run.variants.map((v) => entryFor(run, v, slots.get(v.model)!));
 }
 
-export const fmtDate = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-export const fmtScore = (x: number) => x.toFixed(1);
+let _slots: Map<string, number> | undefined;
+export function modelSlotsAll(): Map<string, number> {
+  if (_slots) return _slots;
+  // Colour slots follow the model, in the order models first appear (oldest run first).
+  _slots = new Map();
+  for (const r of [...getRuns()].reverse()) for (const v of r.variants) if (!_slots.has(v.model)) _slots.set(v.model, _slots.size + 1);
+  return _slots;
+}
+
+let _lb: Leaderboard | undefined;
+export function getLeaderboard(): Leaderboard {
+  if (_lb) return _lb;
+  const runs = getRuns();
+  const versions = [...new Set(runs.map((r) => r.benchmark.version ?? ""))].sort(cmpVersion);
+  const version = versions.at(-1) || undefined;
+  const inScope = runs.filter((r) => (r.benchmark.version ?? "") === (version ?? ""));
+  const slots = modelSlotsAll();
+  const seen = new Set<string>();
+  const entries: LbEntry[] = [];
+  for (const run of inScope) {
+    for (const v of run.variants) {
+      if (seen.has(v.id)) continue; // runs are newest first
+      seen.add(v.id);
+      entries.push(entryFor(run, v, slots.get(v.model)!));
+    }
+  }
+  const ids = new Set(inScope.flatMap((r) => r.benchmark.task_ids));
+  const tasks = getTasks().filter((t) => ids.has(t.id)).map(({ id, slug, title, subcategory, difficulty, answer_type }) =>
+    ({ id, slug, title, subcategory, difficulty, answer_type }));
+  const overall = (e: LbEntry) => mean(tasks.map((t) => e.tasks[t.id]?.score ?? 0));
+  entries.sort((a, b) => overall(b) - overall(a));
+  _lb = { version, tasks, entries, sample: inScope.some((r) => r.sample) };
+  return _lb;
+}
+
+function cmpVersion(a: string, b: string) {
+  const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return a.localeCompare(b);
+}
+

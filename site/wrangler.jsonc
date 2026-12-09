@@ -1,0 +1,10 @@
+// Cloudflare Workers static assets. Build with `npm run build:cf` (root base
+// path) and deploy with `npm run deploy:cf`. Set SITE_URL to the final domain.
+{
+  "name": "dataeng-bench",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  }
+}

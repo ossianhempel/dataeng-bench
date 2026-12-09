@@ -1,67 +1,83 @@
 ---
 import { REPO_URL, getRuns } from "../lib/data";
-interface Props { title: string; description?: string }
-const { title, description = "An open benchmark for LLMs on data and analytics engineering work." } = Astro.props;
+interface Props { title: string; description?: string; wide?: boolean }
+const { title, description = "An open benchmark for LLMs on data and analytics engineering work.", wide = false } = Astro.props;
 const base = import.meta.env.BASE_URL;
 const path = Astro.url.pathname;
 const nav = [
-  { href: base, label: "Leaderboard", active: path === base },
-  { href: `${base}runs/`, label: "Runs", active: path.startsWith(`${base}runs`) },
+  { href: base, label: "Leaderboard", active: path === base || path.startsWith(`${base}models`) },
   { href: `${base}tasks/`, label: "Tasks", active: path.startsWith(`${base}tasks`) },
+  { href: `${base}runs/`, label: "Runs", active: path.startsWith(`${base}runs`) },
+  { href: `${base}about/`, label: "About", active: path.startsWith(`${base}about`) },
 ];
 const hasSample = getRuns().some((r) => r.sample);
+const fullTitle = title === "dataeng-bench" ? "dataeng-bench · LLMs on data engineering" : `${title} · dataeng-bench`;
 ---
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{title === "dataeng-bench" ? title : `${title} · dataeng-bench`}</title>
+  <title>{fullTitle}</title>
   <meta name="description" content={description} />
-  <meta property="og:title" content={title} />
+  <meta property="og:title" content={fullTitle} />
   <meta property="og:description" content={description} />
+  <meta name="theme-color" content="#fdfdfc" />
   <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,400&display=swap" />
   <link rel="stylesheet" href={`${base}styles.css`} />
+  <script is:inline>
+    // Apply a saved theme before first paint. No saved choice = follow the OS.
+    try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+  </script>
 </head>
 <body>
   {hasSample && (
     <div class="sample-banner" role="note">
-      <strong>Sample data.</strong> The runs on this site are made up, for fictional models, until the harness produces real results.
+      <strong>Sample data.</strong> Every result here is made up, for fictional models, until the harness produces real runs.
     </div>
   )}
   <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href={base}>
-        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-        dataeng-bench
-      </a>
+    <div class={wide ? "wrap wide header-inner" : "wrap header-inner"}>
+      <a class="brand" href={base}>dataeng<span>-</span>bench</a>
       <nav>
         {nav.map((n) => <a href={n.href} aria-current={n.active ? "page" : undefined}>{n.label}</a>)}
-        <a href={REPO_URL} class="gh">GitHub</a>
+        <a href={REPO_URL} class="ext">GitHub ↗</a>
+        <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        </button>
       </nav>
     </div>
   </header>
-  <main class="wrap"><slot /></main>
-  <footer class="wrap site-footer">
-    dataeng-bench is open source under Apache-2.0. <a href={REPO_URL}>Source, tasks and raw results on GitHub</a>.
+  <main class={wide ? "wrap wide" : "wrap"}><slot /></main>
+  <footer class={wide ? "wrap wide site-footer" : "wrap site-footer"}>
+    <span>dataeng-bench is open source under Apache-2.0.</span>
+    <span><a href={REPO_URL}>Tasks, harness and raw results on GitHub</a> · <a href={`${base}about/#cite`}>Cite</a></span>
   </footer>
   <div id="tip" role="tooltip" hidden></div>
   <script is:inline>
-    // One floating tooltip for every element with data-tip (bars, heatmap cells).
+    // One floating tooltip for every element with data-tip (bars, dots, cells).
     const tip = document.getElementById("tip");
-    const show = (e) => {
-      const el = e.target.closest("[data-tip]");
+    document.addEventListener("pointermove", (e) => {
+      const el = e.target.closest && e.target.closest("[data-tip]");
       if (!el) { tip.hidden = true; return; }
-      tip.innerHTML = el.dataset.tip;
+      tip.innerHTML = el.getAttribute("data-tip");
       tip.hidden = false;
       const r = tip.getBoundingClientRect();
       let x = e.clientX + 14, y = e.clientY + 14;
       if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14;
       if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 14;
       tip.style.left = x + "px"; tip.style.top = y + "px";
-    };
-    document.addEventListener("pointermove", show);
+    });
     document.addEventListener("pointerleave", () => (tip.hidden = true));
+    document.getElementById("theme-toggle").addEventListener("click", () => {
+      const root = document.documentElement;
+      const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+      root.dataset.theme = dark ? "light" : "dark";
+      try { localStorage.setItem("theme", root.dataset.theme); } catch {}
+    });
   </script>
 </body>
 </html>

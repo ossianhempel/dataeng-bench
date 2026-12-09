@@ -1,7 +1,8 @@
 ---
 import { marked } from "marked";
 import Base from "../../layouts/Base.astro";
-import { getTasks, getRuns, summarize, type Task, REPO_URL, fmtDate } from "../../lib/data";
+import { getTasks, getLeaderboard, type Task, REPO_URL } from "../../lib/data";
+import { color, answerLabel } from "../../lib/score";
 
 export function getStaticPaths() {
   return getTasks().map((task) => ({ params: { slug: task.slug }, props: { task } }));
@@ -14,58 +15,54 @@ const grading = {
   structured: "The answer is a JSON object, compared field by field with an answer key.",
   rubric: "The answer is free text, scored by an LLM judge against a rubric, with a reference answer as guidance.",
 }[task.answer_type];
-const history = getRuns()
-  .filter((r) => r.benchmark.task_ids.includes(task.id))
-  .map((r) => ({ run: r, rows: summarize(r).map((s) => ({ label: s.variant.label, score: (s.taskScores.get(task.id) ?? 0) * 100 })).sort((a, b) => b.score - a.score) }));
+const lb = getLeaderboard();
+const results = lb.tasks.some((t) => t.id === task.id)
+  ? lb.entries.map((e) => ({ e, r: e.tasks[task.id] })).sort((a, b) => (b.r?.score ?? 0) - (a.r?.score ?? 0))
+  : [];
 ---
 <Base title={task.title} description={`dataeng-bench task: ${task.title}`}>
-  <p style="margin-top:24px"><a href={`${base}tasks/`}>← All tasks</a></p>
+  <p class="crumb"><a href={`${base}tasks/`}>Tasks</a> / {task.subcategory}</p>
   <h1>{task.title}</h1>
-  <div class="badges">
-    <span class="badge">{task.category.replace("_", " ")}</span>
-    <span class="badge">{task.subcategory}</span>
-    <span class="badge">{task.difficulty}</span>
-    <span class="badge">{task.answer_type === "sql" ? "SQL" : task.answer_type}</span>
-    {task.tags.map((t) => <span class="badge" style="font-weight:400">#{t}</span>)}
+  <div class="meta-line">
+    {task.category.replace("_", " ")} · {task.subcategory} · {task.difficulty} · {answerLabel(task.answer_type)}
   </div>
+  <div class="tags">{task.tags.map((t) => <span class="tag">#{t}</span>)}</div>
 
-  <div class="two-col" style="margin-top:24px">
+  <div class="two-col task-cols">
     <div>
-      <h2 style="margin-top:0">Prompt shown to the model</h2>
+      <h2 class="first">Prompt shown to the model</h2>
       <div class="card prompt" set:html={html} />
     </div>
     <aside>
-      <h2 style="margin-top:0">How it is graded</h2>
+      <h2 class="first">How it is graded</h2>
       <p>{grading}</p>
       <p><a href={`${REPO_URL}/tree/main/${task.relPath}`}>Fixtures, checks and reference answer on GitHub →</a></p>
 
       <h2>Results</h2>
-      {history.length === 0 && <p class="muted">Not in any run yet.</p>}
-      {history.map(({ run, rows }) => (
-        <div style="margin-bottom:18px">
-          <div style="font-size:13px"><a href={`${base}runs/${run.id}/`}>{run.title}</a> <span class="muted">· {fmtDate(run.created_at)}</span>
-            {run.sample && <span class="badge sample" style="margin-left:4px">Sample</span>}</div>
-          <table style="font-size:13px">
-            <tbody>
-              {rows.map((r) => (
-                <tr>
-                  <td style="padding:4px 8px 4px 0;border:0">{r.label}</td>
-                  <td style="padding:4px 0;border:0;width:90px"><div class="mini-track"><div class="mini-bar" style={`width:${r.score}%`}></div></div></td>
-                  <td class="r" style="padding:4px 0 4px 8px;border:0">{r.score.toFixed(0)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ))}
+      {results.length === 0 && <p class="muted">Not in any run yet.</p>}
+      {results.length > 0 && (
+        <table class="compact">
+          <tbody>
+            {results.map(({ e, r }) => (
+              <tr>
+                <td><i class="swatch" style={`background:${color(e.slot)}`}></i><a href={`${base}models/${e.key}/`}>{e.label}</a></td>
+                <td class="w90"><span class="mini-track"><span class="mini-bar" style={`width:${(r?.score ?? 0) * 100}%`}></span></span></td>
+                <td class="r num">{Math.round((r?.score ?? 0) * 100)}</td>
+                <td class="r num muted">{r?.attempts ? `${Math.round(r.pass * r.attempts)}/${r.attempts}` : "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {results.length > 0 && <p class="muted small">Score 0 to 100, and attempts passed. Each model's newest run.</p>}
 
       <h2>Sources</h2>
       <ul class="sources">
         {task.sources.map((s) => (
-          <li>{s.url ? <a href={s.url}>{s.title}</a> : s.title}{s.note && <div class="muted" style="font-size:13px">{s.note}</div>}</li>
+          <li>{s.url ? <a href={s.url}>{s.title}</a> : s.title}{s.note && <div class="muted small">{s.note}</div>}</li>
         ))}
       </ul>
-      <p class="muted" style="font-size:12px"><code>{task.id}</code></p>
+      <p class="muted small"><code>{task.id}</code></p>
     </aside>
   </div>
 </Base>
