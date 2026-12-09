@@ -41,6 +41,7 @@
    "label": "Aurora XL \u00b7 high reasoning",
    "model": "aurora-xl",
    "provider": "Sample Lab A",
+   "open_weights": false,
    "settings": {
     "reasoning_effort": "high"
    }
@@ -50,6 +51,7 @@
    "label": "Basalt Pro",
    "model": "basalt-pro",
    "provider": "Sample Lab B",
+   "open_weights": false,
    "settings": {
     "reasoning_effort": "medium"
    }

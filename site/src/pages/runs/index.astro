@@ -1,40 +1,39 @@
 ---
 import Base from "../../layouts/Base.astro";
-import { getRuns, summarize, modelSlots, fmtDate, INCLUDE_DRAFTS } from "../../lib/data";
+import { getRuns, runEntries, getTasks, INCLUDE_DRAFTS } from "../../lib/data";
+import { scoreEntries, fmtDay, fmt1, color } from "../../lib/score";
 const base = import.meta.env.BASE_URL;
 const runs = getRuns();
+const allTasks = getTasks();
 ---
 <Base title="Runs" description="Every benchmark run: which models and settings were compared, on which tasks.">
   <h1>Runs</h1>
   <p class="lede">
-    Each run compares a set of model variants (a model plus settings such as reasoning effort or prompt) on the same tasks.
+    A run compares a set of model variants (a model plus settings such as reasoning effort or prompt) on the same tasks.
+    The leaderboard shows each variant's newest run.
     {INCLUDE_DRAFTS && " This build includes unpublished draft runs."}
   </p>
-  <div class="run-list">
+  <ol class="run-list">
     {runs.map((r) => {
-      const sum = summarize(r);
-      const slots = modelSlots(r);
+      const rows = scoreEntries(runEntries(r), allTasks.filter((t) => r.benchmark.task_ids.includes(t.id)));
       const attempts = Number(r.settings?.attempts_per_task ?? 1);
       return (
-        <a class="card run-row" href={`${base}runs/${r.id}/`}>
+        <li class="run-row">
+          <time>{fmtDay(r.created_at)}</time>
           <div>
-            <div class="badges" style="margin-bottom:6px">
-              {r.sample && <span class="badge sample">Sample data</span>}
-              {!r.published && <span class="badge draft">Draft</span>}
-            </div>
-            <h3>{r.title}</h3>
+            <a class="run-title" href={`${base}runs/${r.id}/`}>{r.title}</a>
+            {r.sample && <span class="tag sample">sample</span>}
+            {!r.published && <span class="tag draft">draft</span>}
             <div class="run-meta">
-              {fmtDate(r.created_at)} · {r.variants.length} variants · {r.benchmark.task_ids.length} tasks · {attempts} {attempts === 1 ? "attempt" : "attempts"} per task
+              {r.variants.length} variants · {r.benchmark.task_ids.length} tasks · {attempts} {attempts === 1 ? "attempt" : "attempts"} per task
+              · best: {rows[0]?.entry.label} <span class="num">{rows[0] && fmt1(rows[0].score)}</span>
+            </div>
+            <div class="variant-chips">
+              {rows.map((s) => <span><i class="swatch" style={`background:${color(s.entry.slot)}`}></i>{s.entry.label}</span>)}
             </div>
           </div>
-          <div class="run-top">Best<b class="num">{sum[0]?.overall.toFixed(1)}</b>{sum[0]?.variant.label}</div>
-          <div class="variant-chips">
-            {r.variants.map((v) => (
-              <span class="variant-chip"><i class="swatch" style={`background:var(--s${Math.min(slots.get(v.model)!, 8)})`}></i>{v.label}</span>
-            ))}
-          </div>
-        </a>
+        </li>
       );
     })}
-  </div>
+  </ol>
 </Base>

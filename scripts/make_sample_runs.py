@@ -25,8 +25,8 @@ VARIANTS = {
     "aurora-mini": ("Aurora Mini", "aurora-mini", "Sample Lab A", 0.66, {"reasoning_effort": "medium"}),
     "basalt-pro": ("Basalt Pro", "basalt-pro", "Sample Lab B", 0.87, {"reasoning_effort": "medium"}),
     "basalt-pro-schema-hints": ("Basalt Pro · schema hints prompt", "basalt-pro", "Sample Lab B", 0.90, {"reasoning_effort": "medium", "system_prompt": "schema-hints-v1"}),
-    "cirrus-70b": ("Cirrus 70B (open weights)", "cirrus-70b", "Sample Lab C", 0.62, {"temperature": 0.2}),
-    "cirrus-8b": ("Cirrus 8B (open weights)", "cirrus-8b", "Sample Lab C", 0.38, {"temperature": 0.2}),
+    "cirrus-70b": ("Cirrus 70B", "cirrus-70b", "Sample Lab C", 0.62, {"temperature": 0.2}),
+    "cirrus-8b": ("Cirrus 8B", "cirrus-8b", "Sample Lab C", 0.38, {"temperature": 0.2}),
 }
 
 RUNS = [
@@ -71,7 +71,10 @@ def main() -> None:
         variants, results = [], []
         for vid in spec["variants"]:
             label, model, provider, strength, settings = VARIANTS[vid]
-            variants.append({"id": vid, "label": label, "model": model, "provider": provider, "settings": settings})
+            variants.append({
+                "id": vid, "label": label, "model": model, "provider": provider,
+                "open_weights": model.startswith("cirrus"), "settings": settings,
+            })
             for task in tasks:
                 task_ease = rng.uniform(-0.1, 0.1)
                 for attempt in range(1, spec["attempts"] + 1):

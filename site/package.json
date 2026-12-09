@@ -3,11 +3,15 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "build:cf": "SITE_BASE=/ SITE_URL=${SITE_URL:-https://dataeng-bench.pages.dev} astro build",
+    "deploy:cf": "npm run build:cf && npx wrangler deploy",
     "preview": "astro preview"
   },
   "dependencies": {
+    "@astrojs/preact": "^6.1.6",
     "astro": "^5.18.2",
     "marked": "^18.3.0",
+    "preact": "^11.3.0",
     "yaml": "^2.9.1"
   },
   "private": true,
